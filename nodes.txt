@@ -1,0 +1,17 @@
+# Nano RPC nodes list for NanoVM + Nano Encode Wallet
+# Copied from nano-encode/nodes.txt so the embedded wallet works under /nanovm.
+# One node per line.
+
+https://rpc.nano.to
+https://rpc.nano.to/?key=RPC-KEY-87745B580D8F4B79963803B7F8C5D1
+https://uk1.public.xnopay.com/proxy
+https://nanoslo.0x.no/proxy
+http://localhost:7076
+https://node.somenano.com/proxy
+https://www.bitrequest.app:8020
+https://rainstorm.city/api
+https://app.natrium.io/api
+https://nodes.nanswap.com/XNO
+https://solar.nano.to
+https://us-1.nano.to
+https://us-2.nano.to

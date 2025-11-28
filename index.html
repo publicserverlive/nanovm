@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#209ce9">
+    <meta name="description" content="NanoVM: Encode messages, code and data into Nano transaction amounts">
+    <title>nanoVM · publicserver.live</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="icon" href="favicon.ico">
+    <script src="nano-lib.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/numtel/nano-webgl-pow@v1.1.1/nano-webgl-pow.js"></script>
+</head>
+<body>
+    <div id="walletModal" class="modal-overlay">
+        <div class="modal-content" style="max-width: 600px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:20px; border-bottom:1px solid var(--neon-cyan); padding-bottom:10px; margin-bottom:20px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <h2 class="nano-subtitle" style="margin:0;">SECURE WALLET DASHBOARD</h2>
+                    <span id="btnWalletHelp" style="cursor:pointer; color:var(--neon-cyan); font-size:1rem; border:1px solid var(--neon-cyan); border-radius:50%; width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;" title="Security Info">?</span>
+                </div>
+                <button id="btnCloseWallet" class="nano-button secondary" style="padding:5px 12px; flex-shrink:0; margin-left:auto;">X</button>
+            </div>
+
+            <div id="walletSecurityInfo" style="display:none; background:rgba(0,50,0,0.3); border:1px solid var(--neon-green); padding:15px; margin-bottom:20px; font-size:0.8rem;">
+                <h4 style="color:var(--neon-green); margin:0 0 10px 0;">🔒 Why is this secure?</h4>
+                <ul style="margin:0; padding-left:20px; color:#ccc; line-height:1.6;">
+                    <li><strong>Client-side only</strong> — Your seed phrase never leaves your browser</li>
+                    <li><strong>No servers</strong> — Keys are generated and stored locally</li>
+                    <li><strong>Open source</strong> — Code is auditable on GitHub</li>
+                </ul>
+                <h4 style="color:var(--neon-cyan); margin:15px 0 10px 0;">⚠️ Precautions</h4>
+                <ul style="margin:0; padding-left:20px; color:#ccc; line-height:1.6;">
+                    <li><strong>Use a burner wallet</strong> — Only store small amounts for testing</li>
+                    <li><strong>Back up your seed</strong> — Write it down offline, never screenshot</li>
+                    <li><strong>Verify the URL</strong> — Ensure you're on the correct domain</li>
+                    <li><strong>Clear browser data</strong> — When done on shared computers</li>
+                </ul>
+            </div>
+
+            <div id="walletViewStartup" style="text-align:center; padding: 20px;">
+                <p style="margin-bottom:20px; color:#e0e0e0;">No active identity found.</p>
+                <button id="btnGenWallet" class="nano-button" style="width:100%; margin-bottom:10px;">GENERATE NEW (BIP39)</button>
+                <button id="btnShowImport" class="nano-button secondary" style="width:100%;">LOAD EXISTING WALLET</button>
+            </div>
+
+            <div id="walletViewImport" style="display:none;">
+                <label class="nano-label">RECOVERY PHRASE</label>
+                <textarea id="importSeedInput" class="nano-textarea" rows="3" placeholder="word1 word2 word3..."></textarea>
+                
+                <label class="nano-label">DERIVATION STANDARD</label>
+                <select id="importDerivation" class="nano-input">
+                    <option value="LEGACY" selected>Nault / Natrium (Standard)</option>
+                    <option value="BIP39">Ledger / Trust Wallet (BIP39)</option>
+                </select>
+                
+                <div style="margin-top:20px; display:flex; gap:10px;">
+                    <button id="btnConfirmImport" class="nano-button" style="flex:1;">LOAD WALLET</button>
+                    <button id="btnCancelImport" class="nano-button secondary">CANCEL</button>
+                </div>
+            </div>
+
+            <div id="walletViewDashboard" style="display:none;">
+                <div id="walletTabOverview">
+                    <div style="display:flex; gap:20px;">
+                        <div id="walletQr" style="background:white; padding:10px;"></div>
+                        <div style="flex:1;">
+                            <label class="nano-label">YOUR ADDRESS</label>
+                            <textarea id="walletAddrDisplay" class="nano-textarea" rows="2" readonly style="font-size:0.8rem;"></textarea>
+                            <div style="margin-top:15px; display:flex; justify-content:space-between; align-items:center;">
+                                <label class="nano-label" style="margin:0;">BALANCE:</label>
+                                <span id="walletModalBalance" class="nano-stat-value" style="font-size:1.2rem;">0.000000</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="margin-top:30px; border-top:1px dashed #333; padding-top:10px;">
+                        <h4 class="nano-subtitle">DANGER ZONE</h4>
+                        <button id="btnShowSeed" class="nano-button secondary" style="width:100%;">REVEAL SECRET SEED PHRASE</button>
+                        <div id="seedDisplayArea" style="display:none; margin-top:10px;">
+                            <textarea id="secretSeedBox" class="nano-textarea" rows="3" readonly style="color:var(--neon-pink); border-color:var(--neon-pink);"></textarea>
+                            <p style="font-size:0.7rem; color:var(--neon-pink);">WARNING: Protect this phrase.</p>
+                        </div>
+                    </div>
+                    <div style="margin-top:15px; display:flex; gap:10px;">
+                        <button id="btnForceReceive" class="nano-button secondary" style="flex:1;">FORCE RECEIVE</button>
+                        <button id="btnWithdrawMenu" class="nano-button" style="flex:1;">WITHDRAW FUNDS</button>
+                    </div>
+                </div>
+                <div id="walletTabWithdraw" style="display:none;">
+                    <label class="nano-label">DESTINATION ADDRESS</label>
+                    <input type="text" id="withdrawAddr" class="nano-input" placeholder="nano_...">
+                    <label class="nano-label">AMOUNT (NANO)</label>
+                    <input type="number" id="withdrawAmount" class="nano-input" placeholder="0.00">
+                    <div style="margin-top:20px; display:flex; gap:10px;">
+                        <button id="btnConfirmWithdraw" class="nano-button" style="flex:1;">SEND</button>
+                        <button id="btnCancelWithdraw" class="nano-button secondary">CANCEL</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container nano-container">
+        <div class="nano-header" style="position:relative;">
+            <a href="https://publicserver.live" style="position:absolute; top:0; left:0;">
+                <img src="favicon.ico" alt="publicserver.live" style="width:40px;height:40px;">
+            </a>
+            <img src="nano.gif" alt="nanoVM logo" class="nano-logo" style="max-width:150px;height:auto;margin-bottom:10px;">
+            <h1>nanoVM<span class="cursor">█</span></h1>
+            <p class="nano-subtitle">by <a href="https://publicserver.live" style="color:var(--neon-cyan);">publicserver.live</a></p>
+            <p class="nano-subtitle">Encode messages, code and images into Nano on-chain amounts.</p>
+            <a href="https://github.com/publicserverlive/nanovm" style="color:var(--neon-green);font-size:0.8rem;">https://github.com/publicserverlive/nanovm</a>
+            <div style="position:absolute; top:0; right:0; display:flex; align-items:center; gap:10px;">
+                <span style="font-size:0.7rem; color:var(--neon-green);"><span id="globalBalance">0.000000</span> Ӿ</span>
+                <button id="btnOpenWallet" class="nano-button secondary" style="font-size:0.7rem; margin:0; padding:5px 10px;">WALLET</button>
+            </div>
+        </div>
+
+        <!-- Hidden elements for app functionality -->
+        <input type="hidden" id="myAddr" value="Not Connected">
+
+        <!-- ENCODER (expanded) -->
+        <details class="nano-details" style="margin-top: 20px;" open>
+            <summary>Encoder</summary>
+            <div style="padding: 10px;">
+                <div style="display:flex; gap:10px; align-items:flex-end;">
+                    <div style="flex:1;">
+                        <label class="nano-label">MESSAGE</label>
+                        <input type="text" id="rawMessage" class="nano-input" placeholder="Enter string to broadcast..." style="font-size:0.9rem;">
+                    </div>
+                    <button id="btnBroadcast" class="nano-button" style="margin:0; padding:10px 20px;">BROADCAST</button>
+                </div>
+                <div style="margin-top:10px; font-size:0.75rem; color:#888;">
+                    <span>Preview: </span><code id="broadcastPreview" style="color:var(--neon-cyan);">--</code>
+                    <span style="margin-left:15px;">TXs: </span><span id="broadcastTxCount">0</span>
+                </div>
+            </div>
+        </details>
+
+        <!-- DECODER (expanded) -->
+        <details class="nano-details" style="margin-top: 20px;" open>
+            <summary>Decoder</summary>
+            <div style="padding: 10px;">
+                <div style="display:flex; gap:10px; align-items:flex-end;">
+                    <div style="flex:1;">
+                        <label class="nano-label">TX HASH, NANO AMOUNT, OR RAW <span onclick="document.getElementById('decodeInput').value='00B7D3C285D932A97985916BBA050101949B24A47BF575F9C5667EB17AF095CD'" style="font-size:0.6rem; color:var(--neon-green); cursor:pointer;">test</span></label>
+                        <input type="text" id="decodeInput" class="nano-input" placeholder="D8E7C135... or 0.08051212... or raw" style="font-size:0.9rem;">
+                    </div>
+                    <button id="btnDecode" class="nano-button secondary" style="margin:0; padding:10px 20px;">DECODE</button>
+                </div>
+                <div style="margin-top:10px;">
+                    <div><span style="font-size:0.75rem; color:#888;">Result: </span><code id="decodeResult" style="color:var(--neon-green); font-size:1rem;">--</code></div>
+                    <div style="margin-top:5px;"><span style="font-size:0.75rem; color:#888;">Amount: </span><code id="decodeNano" style="color:var(--neon-cyan); font-size:0.8rem;">--</code></div>
+                    <div style="margin-top:3px;"><span style="font-size:0.75rem; color:#888;">Raw: </span><code id="decodeRaw" style="color:#888; font-size:0.7rem; word-break:break-all;">--</code></div>
+                </div>
+            </div>
+        </details>
+
+        <!-- IMAGE ENCODER -->
+        <details class="nano-details" style="margin-top: 20px;">
+            <summary>Image Encoder</summary>
+            <div style="padding: 10px;">
+                <label class="nano-label">PNG or JPG file (≤150KB, GZIP compressed)</label>
+                <input type="file" accept=".png,.jpg,.jpeg" id="imageFileInput" class="nano-input" style="padding:8px;">
+                <div id="imageError" style="color:#f55; font-size:0.8rem; margin-top:5px;"></div>
+                <div id="imageStats" class="nano-status-bar" style="display:none; margin-top:10px; justify-content:space-around;"></div>
+                
+                <label class="nano-label" style="margin-top:15px;">Encoded Nano Amounts</label>
+                <textarea id="imageAmountsOutput" class="nano-textarea" rows="4" readonly placeholder="Encoded amounts will appear here..."></textarea>
+                <div style="display:flex; gap:10px; margin-top:5px; align-items:center; flex-wrap:wrap;">
+                    <button id="btnBroadcastImage" class="nano-button" style="font-size:0.8rem; padding:8px 15px;">BROADCAST</button>
+                    <button id="btnStopImageBroadcast" class="nano-button secondary" style="font-size:0.7rem; padding:5px 10px; border-color:red; color:red; display:none;">PAUSE</button>
+                    <button id="btnResumeImageBroadcast" class="nano-button" style="font-size:0.7rem; padding:5px 10px; border-color:var(--neon-green); color:var(--neon-green); display:none;">RESUME</button>
+                    <button id="btnCopyImageAmounts" class="nano-button secondary" style="font-size:0.7rem; padding:5px 10px;">COPY</button>
+                </div>
+                
+                <details style="margin-top:15px;">
+                    <summary style="cursor:pointer; color:var(--neon-cyan); font-size:0.85rem;">Decode Image</summary>
+                    <div style="padding-top:10px;">
+                        <label class="nano-label">Paste Nano Amounts</label>
+                        <textarea id="imageAmountsInput" class="nano-textarea" rows="4" placeholder="Paste encoded amounts here, one per line..."></textarea>
+                        <button id="btnDecodeImage" class="nano-button secondary" style="margin-top:5px;">DECODE TO IMAGE</button>
+                        <div style="margin-top:10px; text-align:center;">
+                            <img id="decodedImage" style="display:none; max-width:100%; border:1px solid var(--neon-cyan);" alt="Decoded image">
+                        </div>
+                        <div id="decodeImageError" style="color:#f55; font-size:0.8rem; margin-top:5px;"></div>
+                    </div>
+                </details>
+            </div>
+        </details>
+
+        <!-- CONSOLE (expanded) -->
+        <details class="nano-details" style="margin-top: 20px;" open>
+            <summary>Console</summary>
+            <div style="padding: 10px;">
+                <div id="consoleLog" class="log-console" style="margin-bottom:10px;">
+                    > System initialized.<br>
+                </div>
+                <button id="btnCopyLog" class="nano-button secondary" style="font-size:0.7rem; padding: 5px 10px;">COPY</button>
+            </div>
+        </details>
+
+        <!-- NETWORK NODE -->
+        <details class="nano-details" style="margin-top: 20px;">
+            <summary>Network Node</summary>
+            <div style="padding: 10px;">
+                <label class="nano-label">RPC ENDPOINT</label>
+                <div style="display: flex; gap: 10px;">
+                    <select id="nodeSelector" class="nano-input" style="font-size:0.8rem; cursor:pointer; flex: 1;">
+                        <option value="https://rainstorm.city/api">Loading nodes...</option>
+                    </select>
+                    <button id="btnPingNode" class="nano-button secondary" style="margin-top:0; padding: 10px 20px;">TEST</button>
+                </div>
+                <div id="pingResult" style="font-size: 0.8rem; color: var(--neon-green); margin-top: 5px; display:none;">Latency: --ms</div>
+            </div>
+        </details>
+
+        <!-- ZK TIC-TAC-TOE -->
+        <details class="nano-details" style="margin-top: 20px;">
+            <summary>ZK Tic-Tac-Toe</summary>
+            <div style="padding: 10px;">
+                <div style="padding: 15px; text-align:center;">
+                    
+                    <!-- Opponent Address -->
+                    <div style="margin-bottom:15px; max-width:400px; margin-left:auto; margin-right:auto; text-align:left;">
+                        <label class="nano-label">OPPONENT IDENTITY</label>
+                        <input type="text" id="oppAddr" class="nano-input" placeholder="Enter opponent nano_ address...">
+                    </div>
+
+                    <!-- Status Bar -->
+                    <div style="display:flex; gap:10px; margin-bottom:15px; align-items: center; justify-content:center; flex-wrap:wrap;">
+                        <div id="turnIndicator" class="nano-status-bar" style="flex:1; max-width:260px; justify-content:center; background: #333;">
+                            WAITING FOR SETUP...
+                        </div>
+                        <div id="netStatus" class="nano-status-bar" style="width: 130px; justify-content:center; font-size: 0.8em;">
+                            DISCONNECTED
+                        </div>
+                        <button id="btnStop" class="nano-button" style="border-color: red; color: red; padding: 8px 15px; display: none;">ABORT</button>
+                    </div>
+
+                    <!-- Game Board & Controls -->
+                    <div style="display:flex; flex-wrap:wrap; gap:30px; justify-content:center; align-items:flex-start;">
+                        
+                        <!-- Game Info Panel -->
+                        <div class="game-info-panel">
+                            <div id="gameIdDisplay" style="margin-bottom:15px; padding:10px; border:1px solid var(--neon-pink); background:rgba(255,0,100,0.1); display:none;">
+                                <span style="font-size:0.8rem; color:var(--neon-pink);">GAME: <strong id="currentGameIdLabel">----</strong></span>
+                                <button id="btnSwitchGame" class="nano-button secondary" style="padding:2px 8px; font-size:0.6rem; margin-left:8px;">SWITCH</button>
+                            </div>
+                            
+                            <div id="playerInfo" style="margin-bottom:15px;">
+                                <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                                    <span class="nano-label" style="margin:0;">YOU:</span>
+                                    <span id="mySymbol" class="nano-stat-value" style="font-size:1.2rem;">?</span>
+                                </div>
+                                <div style="display:flex; justify-content:space-between;">
+                                    <span class="nano-label" style="margin:0;">OPPONENT:</span>
+                                    <span id="oppSymbol" class="nano-stat-value" style="font-size:1.2rem;">?</span>
+                                </div>
+                            </div>
+                            
+                            <div style="display:flex; flex-direction:column; gap:8px;">
+                                <button id="btnNewGame" class="nano-button" style="width:100%;">NEW GAME</button>
+                                <button id="btnJoinGame" class="nano-button secondary" style="width:100%;">JOIN GAME</button>
+                                <button id="btnScanOpponent" class="nano-button secondary" style="width:100%;">SCAN</button>
+                                <button id="btnForfeit" class="nano-button" style="width:100%; border-color:#f55; color:#f55; display:none;">END GAME</button>
+                                <span id="scanStatus" style="font-size:0.7rem; color:#666; text-align:center;">--</span>
+                            </div>
+                        </div>
+
+                        <!-- Tic-Tac-Toe Board -->
+                        <div style="text-align:center;">
+                            <h4 class="nano-subtitle">GAME BOARD</h4>
+                            <div class="board-container">
+                                <div id="tttBoard" class="ttt-grid">
+                                    <!-- 9 cells will be generated by JS -->
+                                </div>
+                            </div>
+                            <div id="gameResult" style="margin-top:15px; font-size:1.2rem; color:var(--neon-green); display:none;"></div>
+                        </div>
+
+                        <!-- Move History -->
+                        <div class="move-history-panel">
+                            <h4 class="nano-subtitle">MOVE HISTORY</h4>
+                            <div id="moveHistory" class="move-list">
+                                <p style="color:#666; font-size:0.8rem;">No moves yet...</p>
+                            </div>
+                            
+                            <!-- Console -->
+                            <div class="console-section" style="margin-top:15px; border-top:1px solid #333; padding-top:10px;">
+                                <h5 class="nano-subtitle" style="font-size:0.9rem; margin-bottom:8px;">CONSOLE</h5>
+                                <div id="gameLog" class="log-console" style="margin-bottom:8px; max-height:150px; overflow-y:auto;">
+                                    > ZK Tic-Tac-Toe initialized.<br>
+                                    > NanoZK Engine v1.0<br>
+                                </div>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                    <button id="btnCopyLog" class="nano-button secondary" style="font-size:0.6rem; padding: 4px 8px;">📋 COPY LOG</button>
+                                    <button id="btnClearLog" class="nano-button secondary" style="font-size:0.6rem; padding: 4px 8px;">CLEAR LOG</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Feature List -->
+                    <div style="margin-top:20px; padding:15px; background:rgba(0,0,0,0.3); border:1px solid #333; text-align:left;">
+                        <h5 class="nano-subtitle" style="font-size:0.9rem; margin-bottom:10px; text-align:center;">🎮 FEATURES</h5>
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; font-size:0.8rem;">
+                            <div>
+                                <strong style="color:var(--neon-cyan);">Zero-Knowledge Proofs</strong><br>
+                                <span style="color:#ccc;">Cryptographic commitments ensure fair play</span>
+                            </div>
+                            <div>
+                                <strong style="color:var(--neon-green);">On-Chain Verification</strong><br>
+                                <span style="color:#ccc;">All moves recorded immutably on Nano</span>
+                            </div>
+                            <div>
+                                <strong style="color:var(--neon-pink);">Real-Time Sync</strong><br>
+                                <span style="color:#ccc;">Live polling for opponent moves</span>
+                            </div>
+                            <div>
+                                <strong style="color:var(--neon-orange);">Game ID System</strong><br>
+                                <span style="color:#ccc;">Multi-game support with filtering</span>
+                            </div>
+                            <div>
+                                <strong style="color:#0aff00;">Turn Validation</strong><br>
+                                <span style="color:#ccc;">Prevents out-of-order moves</span>
+                            </div>
+                            <div>
+                                <strong style="color:#ff9500;">State Persistence</strong><br>
+                                <span style="color:#ccc;">localStorage for session continuity</span>
+                            </div>
+                            <div>
+                                <strong style="color:#5bc0f8;">Compact Protocol</strong><br>
+                                <span style="color:#ccc;">Efficient 1-TX game operations</span>
+                            </div>
+                            <div>
+                                <strong style="color:#ff0080;">Win Detection</strong><br>
+                                <span style="color:#ccc;">Client-side pattern matching</span>
+                            </div>
+                        </div>
+                        <div style="margin-top:15px; text-align:center; font-size:0.75rem; color:#666;">
+                            Built with NanoZK Engine • Trustless two-player gaming on Nano blockchain
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </details>
+        <section class="nano-section" style="margin-top:30px; text-align:center; border-top:1px solid var(--grid-color); padding-top:20px;">
+            <p class="nano-subtitle">Thank you for reading! If you find this interesting, please consider supporting my work on Nano:</p>
+            <code id="donationAddr" onclick="copyDonation()" style="color:var(--neon-cyan); font-size:0.75rem; word-break:break-all; cursor:pointer;" title="Click to copy">nano_1i5kzrcodkab1rcrzu4scasd5zatkyixtcwmg49re5b95tihnkrxgd3tjah7</code>
+            <span id="copyNotice" style="display:none; color:var(--neon-green); font-size:0.7rem; margin-left:10px;">✓ Copied!</span>
+        </section>
+
+    </div>
+
+    <script src="app.js"></script>
+    <script src="../tictac/app.js"></script>
+</body>
+</html>
